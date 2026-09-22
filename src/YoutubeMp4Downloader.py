@@ -1,42 +1,64 @@
 import yt_dlp
 import os
 
+
+class _FilteredLogger:
+    def debug(self, msg, *args, **kwargs):
+        pass
+
+    def warning(self, msg, *args, **kwargs):
+        text = str(msg)
+        if 'JavaScript runtime' in text or 'js-runtimes' in text:
+            return
+        print(f"WARNING: {text}")
+
+    def error(self, msg, *args, **kwargs):
+        print(f"ERROR: {msg}")
+
+
 class YoutubeMp4Downloader:
-    
+
     def __init__(self):
         self.download_dir = os.path.join(os.path.dirname(__file__), '..', 'downloads')
-        
+
         if not os.path.exists(self.download_dir):
             os.makedirs(self.download_dir)
-        
+
         self.ydl_opts = {
             'format': 'bestvideo+bestaudio/best',
             'outtmpl': os.path.join(self.download_dir, '%(title)s.%(ext)s'),
-            'quiet': True,
-            'noplaylist': True
+            'quiet': False,
+            'no_warnings': False,
+            'noprogress': False,
+            'noplaylist': True,
+            'logger': _FilteredLogger(),
         }
 
+    def _download(self, url, index=None, total=None):
+        prefix = f"({index}/{total}) " if index is not None and total is not None else ""
+        print(f"Downloading {prefix}{url}...")
+        with yt_dlp.YoutubeDL(self.ydl_opts) as ydl:
+            ydl.download([url])
+        print(f"✔ Download finished. Files in: {self.download_dir}")
+
     def downloadFromPlaylist(self, url):
-        """Download all videos from a YouTube playlist in mp4 format."""
         playlist_opts = self.ydl_opts.copy()
         playlist_opts['noplaylist'] = False
         with yt_dlp.YoutubeDL(playlist_opts) as ydl:
             ydl.download([url])
+        print(f"✔ Playlist download finished. Files in: {self.download_dir}")
 
     def downloadFromUrl(self, url):
-        """Download video from a YouTube video using its URL."""
-        with yt_dlp.YoutubeDL(self.ydl_opts) as ydl:
-            ydl.download([url])
+        self._download(url)
 
     def downloadFromSearch(self, query):
-        """Download the first result from a YouTube search query."""
         search_opts = self.ydl_opts.copy()
         search_opts['default_search'] = 'ytsearch'
         with yt_dlp.YoutubeDL(search_opts) as ydl:
             ydl.download([query])
+        print(f"✔ Download finished. Files in: {self.download_dir}")
 
     def downloadFromFileByTitle(self, file):
-        """Read a file containing titles (one per line), search YouTube, and download the video."""
         with open(file, 'r') as f:
             for line in f:
                 title = line.strip()
@@ -44,7 +66,6 @@ class YoutubeMp4Downloader:
                     self.downloadFromSearch(title)
 
     def downloadFromFileByUrl(self, file):
-        """Read a file containing URLs (one per line) and download the video."""
         with open(file, 'r') as f:
             for line in f:
                 url = line.strip()

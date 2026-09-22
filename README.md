@@ -9,6 +9,7 @@ This is a YouTube downloader project intended strictly for personal use. It allo
 - Download YouTube videos in MP3 format (audio only)
 - Download YouTube videos in MP4 format (video)
 - Download via URL, playlist, search, or file-based inputs
+- Automatically fetches metadata (artist, album, cover) for music downloads
 
 ## Project Structure
 
