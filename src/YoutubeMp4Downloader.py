@@ -36,12 +36,14 @@ class YoutubeMp4Downloader:
 
     def _download(self, url, index=None, total=None):
         prefix = f"({index}/{total}) " if index is not None and total is not None else ""
+        print(f"Fetching info for {url}...")
         print(f"Downloading {prefix}{url}...")
         with yt_dlp.YoutubeDL(self.ydl_opts) as ydl:
             ydl.download([url])
         print(f"✔ Download finished. Files in: {self.download_dir}")
 
     def downloadFromPlaylist(self, url):
+        print(f"Fetching playlist info for {url}...")
         playlist_opts = self.ydl_opts.copy()
         playlist_opts['noplaylist'] = False
         with yt_dlp.YoutubeDL(playlist_opts) as ydl:
@@ -52,6 +54,7 @@ class YoutubeMp4Downloader:
         self._download(url)
 
     def downloadFromSearch(self, query):
+        print(f"Searching for '{query}'...")
         search_opts = self.ydl_opts.copy()
         search_opts['default_search'] = 'ytsearch'
         with yt_dlp.YoutubeDL(search_opts) as ydl:

@@ -169,6 +169,7 @@ class YoutubeMp3Downloader:
         ydl_opts = self.ydl_opts.copy()
         info_dict = None
 
+        print(f"Fetching info for {url}...")
         try:
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                 info_dict = ydl.extract_info(url, download=False)
@@ -264,10 +265,109 @@ class YoutubeMp3Downloader:
     def downloadFromUrl(self, url):
         self._download_with_channel_subdir(url)
 
-    def downloadFromSearch(self, query):
+    def searchCandidates(self, artist, title, limit=5):
+        query = f"{artist} - {title}".strip(' -')
         search_opts = self.ydl_opts.copy()
         search_opts['default_search'] = 'ytsearch'
 
+        print(f"Searching for '{query}'...")
+        with yt_dlp.YoutubeDL(search_opts) as ydl:
+            result = ydl.extract_info(f"ytsearch{limit}:{query}", download=False)
+            entries = [e for e in (result.get('entries') or []) if e]
+
+        scored = sorted(
+            entries,
+            key=lambda e: (self._score_candidate(e, artist, title), e.get('view_count') or 0),
+            reverse=True,
+        )
+        return scored
+
+    def _score_candidate(self, entry, artist, title):
+        score = 0
+        entry_title = (entry.get('title') or '').lower()
+        uploader = (entry.get('uploader') or '').lower()
+        channel = (entry.get('channel') or '').lower()
+        query_words = f"{artist} {title}".lower()
+        a = (artist or '').lower()
+        t = (title or '').lower()
+
+        if t and t in entry_title:
+            score += 3
+        if a and (a in entry_title or a in uploader or a in channel):
+            score += 3
+        if 'topic' in uploader or 'topic' in channel:
+            score += 2
+        if 'vevo' in uploader or 'vevo' in channel:
+            score += 2
+        if entry.get('track') or entry.get('album'):
+            score += 2
+
+        for keyword in ('cover', 'live', 'remix', 'slowed', 'sped up', '8d', 'karaoke',
+                        'reaction', 'parody', 'tribute', 'hour loop', '10 hours', 'ringtone'):
+            if keyword in entry_title and keyword not in query_words:
+                score -= 2
+
+        return score
+
+    def _format_duration(self, seconds):
+        if not seconds:
+            return '?'
+        seconds = int(seconds)
+        minutes, seconds = divmod(seconds, 60)
+        hours, minutes = divmod(minutes, 60)
+        if hours:
+            return f"{hours}:{minutes:02d}:{seconds:02d}"
+        return f"{minutes}:{seconds:02d}"
+
+    def _format_views(self, views):
+        if not views:
+            return '?'
+        if views >= 1_000_000:
+            return f"{views / 1_000_000:.1f}M"
+        if views >= 1_000:
+            return f"{views / 1_000:.1f}K"
+        return str(views)
+
+    def downloadFromArtistAndTitle(self, artist, title, auto_best=False):
+        candidates = self.searchCandidates(artist, title)
+
+        if not candidates:
+            print(f"No results found for '{artist} - {title}'.")
+            return
+
+        if auto_best:
+            choice = 0
+        else:
+            print("\nTop matches:")
+            for i, entry in enumerate(candidates, start=1):
+                print(f"{i}. {entry.get('title')} | {entry.get('uploader')} | "
+                      f"{self._format_duration(entry.get('duration'))} | "
+                      f"{self._format_views(entry.get('view_count'))} views")
+            answer = input(f"Choose 1-{len(candidates)} (Enter = best match): ").strip()
+            try:
+                choice = int(answer) - 1 if answer else 0
+            except ValueError:
+                choice = 0
+            if choice < 0 or choice >= len(candidates):
+                print("Invalid choice, using best match.")
+                choice = 0
+
+        video_url = candidates[choice].get('webpage_url')
+        if video_url:
+            self._download_with_channel_subdir(video_url)
+        else:
+            print("Unable to extract URL for the chosen match.")
+
+    def downloadFromSearch(self, query):
+        if ' - ' in query:
+            artist, title = query.split(' - ', 1)
+            self.downloadFromArtistAndTitle(artist.strip(), title.strip(), auto_best=True)
+            return
+
+        search_opts = self.ydl_opts.copy()
+        search_opts['default_search'] = 'ytsearch'
+
+        print(f"Fetching info for '{query}'...")
         with yt_dlp.YoutubeDL(search_opts) as ydl:
             info_dict = ydl.extract_info(query, download=False)
             video_url = info_dict['entries'][0]['webpage_url']
